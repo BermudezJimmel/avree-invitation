@@ -391,10 +391,27 @@
   .spot-empty small { font-size: .8rem; opacity: .75; }
   .spot-empty b { animation: bob 3s ease-in-out infinite alternate; }
   @keyframes spotIn { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
-  .lightbox { border: 0; padding: 1rem; background: rgba(74,38,54,.92); color: var(--white); max-width: 100%; max-height: 100dvh; width: 100%; height: 100%; text-align: center; }
-  .lightbox[open] { display: grid; grid-template-rows: 1fr auto auto; gap: .6rem; justify-items: center; animation: spotIn .3s both; }
-  .lightbox img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: .8rem; }
-  .lightbox::backdrop { background: rgba(74,38,54,.7); }
+  /* Photo viewer: div overlay (no <dialog>, so it also works on older iOS) */
+  body.pv-lock { overflow: hidden; }
+  .viewer { position: fixed; inset: 0; height: 100vh; height: 100dvh; z-index: 300; display: none; flex-direction: column; color: #FFF8F2; overscroll-behavior: contain; background: radial-gradient(120% 90% at 50% 0%, #785478, #362246 70%); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .viewer.open { display: flex; animation: pvFade .25s ease-out both; }
+  .viewer.open .pv-img.ready { animation: pvZoom .3s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes pvFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pvZoom { from { opacity: 0; scale: .92; } to { opacity: 1; scale: 1; } }
+  .pv-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .75rem; min-height: 52px; }
+  .pv-cap { margin: 0; font-family: var(--display); font-size: 1.3rem; text-shadow: 0 1px 6px rgba(0,0,0,.4); }
+  .pv-btn { width: 44px; height: 44px; min-width: 44px; padding: 0; border: 2px solid rgba(255,255,255,.55); border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font: 700 1.5rem/1 system-ui, sans-serif; cursor: pointer; display: grid; place-items: center; }
+  .pv-btn:hover { background: rgba(255,255,255,.28); }
+  .pv-btn:focus-visible { outline: 3px solid #FBE0B0; outline-offset: 2px; }
+  .pv-btn[hidden] { display: none; }
+  .pv-btn:disabled { opacity: .3; cursor: default; }
+  .pv-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: zoom-in; }
+  .pv-stage.zoomed { cursor: grab; }
+  .pv-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 50% 50%; -webkit-user-drag: none; will-change: transform; opacity: 0; }
+  .pv-img.ready { opacity: 1; }
+  .pv-prev, .pv-next { position: absolute; top: 50%; margin-top: -22px; z-index: 2; }
+  .pv-prev { left: .5rem; } .pv-next { right: .5rem; }
+  @media (prefers-reduced-motion: reduce) { .viewer.open, .viewer.open .pv-img.ready { animation: none; } }
 
   /* Short, scannable lines */
   .ln { display: block; }
@@ -431,7 +448,7 @@
     .cue .chev, .cue.on { animation: none; }
     .cue, .cue-fade { transition: none; }
     .spot { rotate: none; }
-    .spot-btn.has img, .spot-btn.has:hover img, .spot-empty b, .lightbox[open] { animation: none; transition: none; transform: none; }
+    .spot-btn.has img, .spot-btn.has:hover img, .spot-empty b { animation: none; transition: none; transform: none; }
     .ambient { display: none; }
     .js .rv { opacity: 1; transform: none; transition: none; }
     .progress b { transition: none; }
@@ -671,11 +688,17 @@
   </div>
 </div>
 
-<dialog class="lightbox" id="lightbox" aria-label="Photo">
-  <img id="lbImg" alt="">
-  <p id="lbCap"></p>
-  <button class="btn" id="lbClose" type="button">Close</button>
-</dialog>
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Avree photos" hidden>
+  <div class="pv-bar">
+    <p class="pv-cap" id="pvCap" aria-live="polite"></p>
+    <button class="pv-btn" id="pvClose" type="button" aria-label="Close photo viewer">&times;</button>
+  </div>
+  <div class="pv-stage" id="pvStage">
+    <img class="pv-img" id="pvImg" alt="" draggable="false">
+    <button class="pv-btn pv-prev" id="pvPrev" type="button" aria-label="Previous photo">&#8249;</button>
+    <button class="pv-btn pv-next" id="pvNext" type="button" aria-label="Next photo">&#8250;</button>
+  </div>
+</div>
 
 <canvas id="confetti" aria-hidden="true"></canvas>
 
@@ -808,8 +831,7 @@ if (CONFIG.godparents.length) {
 
 /* ---------- Photo spots: images/avree-1.jpg to avree-8.jpg, one per page ---------- */
 const PHOTO_DIR = "images/", PHOTO_EXT = ".jpg";
-const lightbox = $("#lightbox"), lbImg = $("#lbImg"), lbCap = $("#lbCap");
-let lbFrom = null;
+const spots = [];
 document.querySelectorAll(".page").forEach((pg, i) => {
   const n = i + 1, label = "Avree photo " + n;
   const fig = document.createElement("figure");
@@ -819,24 +841,154 @@ document.querySelectorAll(".page").forEach((pg, i) => {
       <img alt="${label}" decoding="async" hidden>
     </button>`;
   const btn = fig.firstElementChild, img = btn.querySelector("img");
+  btn.dataset.n = n;
   img.addEventListener("load", () => {
     img.hidden = false; btn.disabled = false; btn.classList.add("has");
     btn.querySelector(".spot-empty").hidden = true;
-    btn.setAttribute("aria-label", "Enlarge " + label);
+    btn.setAttribute("aria-label", "View photo " + n + " larger");
   });
   img.addEventListener("error", () => { img.hidden = true; });
   img.src = PHOTO_DIR + "avree-" + n + PHOTO_EXT;
-  btn.addEventListener("click", () => {
-    if (!btn.classList.contains("has")) return;
-    lbFrom = btn; lbImg.src = img.currentSrc || img.src; lbImg.alt = label; lbCap.textContent = label;
-    lightbox.showModal();
-  });
+  btn.addEventListener("click", () => { if (btn.classList.contains("has")) openViewer(btn); });
+  spots.push(btn);
   const inner = pg.querySelector(".page-inner"), h = inner.querySelector("h2.title");
   if (n === 1) inner.insertBefore(fig, inner.firstChild);
   else { const head = document.createElement("div"); head.className = "head"; h.before(head); head.append(h, fig); }
 });
-lightbox.addEventListener("click", (e) => { if (e.target === lightbox || e.target.closest("#lbClose")) lightbox.close(); });
-lightbox.addEventListener("close", () => { lbImg.removeAttribute("src"); if (lbFrom) lbFrom.focus(); });
+/* ---------- Photo viewer: full-screen, swipe, pinch/double-tap zoom, Back closes it ---------- */
+const pv = $("#viewer"), pvImg = $("#pvImg"), pvStage = $("#pvStage"), pvCap = $("#pvCap");
+const pvPrev = $("#pvPrev"), pvNext = $("#pvNext"), pvClose = $("#pvClose");
+let pvList = [], pvIdx = 0, pvFrom = null, pvOpen = false, pvHist = false, pvInert = [];
+let z = { s: 1, x: 0, y: 0 };
+const ptrs = new Map();
+let pvDrag = null, lastTap = null;
+const MAXZ = 4;
+function pvApply() { pvImg.style.transform = `translate(${z.x}px,${z.y}px) scale(${z.s})`; pvStage.classList.toggle("zoomed", z.s > 1); }
+function pvClamp() {
+  const w = pvStage.clientWidth, h = pvStage.clientHeight, nw = pvImg.naturalWidth || w, nh = pvImg.naturalHeight || h;
+  const k = Math.min(w / nw, h / nh), cw = nw * k * z.s, ch = nh * k * z.s;
+  const mx = Math.max(0, (cw - w) / 2), my = Math.max(0, (ch - h) / 2);
+  z.x = Math.min(mx, Math.max(-mx, z.x)); z.y = Math.min(my, Math.max(-my, z.y));
+}
+function pvZoomAt(cx, cy, s2) { /* cx, cy: point relative to the stage centre */
+  s2 = Math.min(MAXZ, Math.max(1, s2));
+  const r = s2 / z.s; z.x = cx - (cx - z.x) * r; z.y = cy - (cy - z.y) * r; z.s = s2;
+  if (s2 === 1) { z.x = 0; z.y = 0; }
+  pvClamp(); pvApply();
+}
+function pvRel(e) { const r = pvStage.getBoundingClientRect(); return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 }; }
+function pvShow(i) {
+  pvIdx = i; z = { s: 1, x: 0, y: 0 }; pvApply();
+  const b = pvList[i];
+  pvImg.classList.remove("ready"); pvImg.alt = "Avree photo " + b.dataset.n;
+  const src = b.querySelector("img").currentSrc || b.querySelector("img").src;
+  pvImg.onload = () => { pvImg.classList.add("ready"); };
+  pvImg.src = src; /* the large image is only requested now, when the viewer opens */
+  if (pvImg.complete && pvImg.naturalWidth) pvImg.classList.add("ready");
+  pvCap.textContent = "Avree \u00B7 " + (i + 1) + " of " + pvList.length;
+  pvPrev.disabled = i === 0; pvNext.disabled = i === pvList.length - 1;
+  pvPrev.hidden = pvNext.hidden = pvList.length < 2;
+}
+function pvStep(d) { const j = pvIdx + d; if (j >= 0 && j < pvList.length) pvShow(j); }
+function openViewer(btn) {
+  if (pvOpen) return;
+  pvList = spots.filter(b => b.classList.contains("has"));
+  const i = pvList.indexOf(btn); if (i < 0) return;
+  pvFrom = btn; pvOpen = true;
+  pvInert = [...document.body.children].filter(el => el !== pv && el.tagName !== "SCRIPT" && !el.inert);
+  pvInert.forEach(el => { el.inert = true; el.setAttribute("aria-hidden", "true"); });
+  document.body.classList.add("pv-lock");
+  pv.hidden = false; pv.classList.add("open");
+  pvShow(i);
+  history.pushState({ pv: 1 }, "", location.href); pvHist = true;
+  pvClose.focus();
+}
+function closeViewer(fromPop) {
+  if (!pvOpen) return;
+  pvOpen = false; ptrs.clear(); pvDrag = null;
+  pv.classList.remove("open"); pv.hidden = true; pvImg.removeAttribute("src"); pvImg.classList.remove("ready");
+  pvInert.forEach(el => { el.inert = false; el.removeAttribute("aria-hidden"); }); pvInert = [];
+  document.body.classList.remove("pv-lock");
+  if (pvHist) { pvHist = false; if (!fromPop) history.back(); }
+  if (pvFrom) pvFrom.focus({ preventScroll: true });
+}
+addEventListener("popstate", () => { if (pvOpen) { pvHist = false; closeViewer(true); } });
+pvClose.addEventListener("click", () => closeViewer());
+pvPrev.addEventListener("click", () => pvStep(-1));
+pvNext.addEventListener("click", () => pvStep(1));
+document.addEventListener("keydown", (e) => {
+  if (!pvOpen) return;
+  if (e.key === "Escape") { e.preventDefault(); closeViewer(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); pvStep(-1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); pvStep(1); }
+  else if (e.key === "+" || e.key === "=") pvZoomAt(0, 0, z.s * 1.5);
+  else if (e.key === "-") pvZoomAt(0, 0, z.s / 1.5);
+  else if (e.key === "Tab") {
+    const f = [pvClose, pvPrev, pvNext].filter(b => !b.hidden && !b.disabled);
+    const k = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(k + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  }
+});
+/* Keep focus inside even if something else grabs it */
+document.addEventListener("focusin", (e) => { if (pvOpen && !pv.contains(e.target)) pvClose.focus(); });
+function pvOnImage(e) { /* is the point on the picture itself (not the dark margin)? */
+  const w = pvStage.clientWidth, h = pvStage.clientHeight, nw = pvImg.naturalWidth || w, nh = pvImg.naturalHeight || h;
+  const k = Math.min(w / nw, h / nh) * z.s, p = pvRel(e);
+  return Math.abs(p.x - z.x) <= nw * k / 2 && Math.abs(p.y - z.y) <= nh * k / 2;
+}
+pvStage.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".pv-btn")) return;
+  pvStage.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pvDrag = { sx: e.clientX, sy: e.clientY, moved: 0, multi: ptrs.size > 1 || (pvDrag && pvDrag.multi), t: Date.now() };
+});
+pvStage.addEventListener("pointermove", (e) => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const ox = p.x, oy = p.y; p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], pa = a === p ? { x: ox, y: oy } : a, pb = b === p ? { x: ox, y: oy } : b;
+    const d0 = Math.hypot(pa.x - pb.x, pa.y - pb.y), d1 = Math.hypot(a.x - b.x, a.y - b.y);
+    const r = pvStage.getBoundingClientRect();
+    const mx = (a.x + b.x) / 2 - r.left - r.width / 2, my = (a.y + b.y) / 2 - r.top - r.height / 2;
+    if (d0 > 0) pvZoomAt(mx, my, z.s * d1 / d0);
+    z.x += ((a.x + b.x) - (pa.x + pb.x)) / 2; z.y += ((a.y + b.y) - (pa.y + pb.y)) / 2; pvClamp(); pvApply();
+    pvDrag.multi = true; pvDrag.moved = 99;
+    return;
+  }
+  if (!pvDrag) return;
+  const dx = e.clientX - ox, dy = e.clientY - oy;
+  pvDrag.moved += Math.abs(dx) + Math.abs(dy);
+  if (z.s > 1) { z.x += dx; z.y += dy; pvClamp(); pvApply(); }
+  else if (!pvDrag.multi) { z.x = e.clientX - pvDrag.sx; z.y = 0; pvApply(); } /* follow the finger while swiping */
+});
+function pvEnd(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  const d = pvDrag; if (!d || ptrs.size) return;
+  pvDrag = null;
+  const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+  if (e.type === "pointercancel") { if (z.s === 1) { z.x = 0; pvApply(); } return; }
+  if (z.s === 1 && !d.multi && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    z.x = 0; pvApply(); pvStep(dx < 0 ? 1 : -1); return;
+  }
+  if (z.s === 1) { z.x = 0; pvApply(); }
+  if (d.multi || d.moved > 10) { lastTap = null; if (z.s < 1.02) pvZoomAt(0, 0, 1); return; }
+  /* a tap */
+  const now = Date.now();
+  if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+    lastTap = null;
+    const p = pvRel(e); pvZoomAt(p.x, p.y, z.s > 1 ? 1 : 2.5);
+  } else {
+    lastTap = { t: now, x: e.clientX, y: e.clientY };
+    if (!pvOnImage(e)) { lastTap = null; closeViewer(); } /* tap on the dark backdrop */
+  }
+}
+pvStage.addEventListener("pointerup", pvEnd);
+pvStage.addEventListener("pointercancel", pvEnd);
+pvStage.addEventListener("wheel", (e) => { e.preventDefault(); const p = pvRel(e); pvZoomAt(p.x, p.y, z.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); }, { passive: false });
+pv.addEventListener("click", (e) => { if (e.target === pv) closeViewer(); });
+addEventListener("resize", () => { if (pvOpen) { pvClamp(); pvApply(); } });
 
 /* ---------- Book navigation ---------- */
 const pages = [...document.querySelectorAll(".page")];
@@ -918,14 +1070,14 @@ addEventListener("popstate", (e) => {
 $("#nextBtn").addEventListener("click", () => go(current + 1));
 $("#backBtn").addEventListener("click", () => go(current - 1));
 addEventListener("keydown", (e) => {
-  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName) || document.querySelector("dialog[open]")) return;
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName) || pvOpen) return;
   if (e.key === "ArrowRight" || e.key === "PageDown") go(current + 1);
   if (e.key === "ArrowLeft" || e.key === "PageUp") go(current - 1);
 });
 let tx = 0, ty = 0;
 addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
 addEventListener("touchend", (e) => {
-  if (e.target.closest("input, textarea, dialog, .sky, .scratch, .cake, .pledge, .curtain")) return;
+  if (e.target.closest("input, textarea, .viewer, .sky, .scratch, .cake, .pledge, .curtain")) return;
   const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
   if (Math.abs(dx) > 60 && Math.abs(dy) < 70) go(current + (dx < 0 ? 1 : -1));
 }, { passive: true });
