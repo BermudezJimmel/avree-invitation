@@ -64,3 +64,11 @@ From `avree-invitation-backups/REVIEW.md`. Every placeholder is listed in `FILL-
 - No real or fake GCash number, phone or address was added.
 
 Not changed: the `.ics` download in in-app browsers, `dialog.showModal()` on iOS before 15.4, landscape phones, and the Google Fonts link.
+
+## Fairyland theme and swipe curtain (branch `fairyland`)
+
+Details, contrast numbers and test list are in `FAIRYLAND-NOTES.md`.
+
+- **Theme:** soft pink kept, plus lavender, mint and gold sparkle. Vine garland, meadow with mushrooms and flowers, castle on Welcome, gold heading flourish, crown with fairy wings by Avree's name, fireflies, butterflies, twinkling stars, gold magic-dust trail. All inline SVG and CSS. New `images/og-image.png` (1200x630).
+- **Curtain:** the "Open the invitation" button is gone. Guests swipe or drag the curtain apart or up. A short drag springs back. Enter, Space or any arrow key also opens it. Reduced motion fades it.
+- Motion pauses when the tab is hidden and is off for reduced motion.
