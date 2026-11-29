@@ -72,3 +72,6 @@ Details, contrast numbers and test list are in `FAIRYLAND-NOTES.md`.
 - **Theme:** soft pink kept, plus lavender, mint and gold sparkle. Vine garland, meadow with mushrooms and flowers, castle on Welcome, gold heading flourish, crown with fairy wings by Avree's name, fireflies, butterflies, twinkling stars, gold magic-dust trail. All inline SVG and CSS. New `images/og-image.png` (1200x630).
 - **Curtain:** the "Open the invitation" button is gone. Guests swipe or drag the curtain apart or up. A short drag springs back. Enter, Space or any arrow key also opens it. Reduced motion fades it.
 - Motion pauses when the tab is hidden and is off for reduced motion.
+
+## Scroll cue and phone fit (branch ux-scroll)
+A tester on a phone did not know to scroll and found too much text. Added a tappable "Scroll down" cue with a bottom fade on pages that overflow. Photo spot moved beside the title, spacing and sizes follow screen height (svh/dvh), safe-area insets, long paragraphs split into short lines with bold key facts and icons. Map and calendar button labels shortened. Details and before/after numbers: `UX-SCROLL-NOTES.md`.
