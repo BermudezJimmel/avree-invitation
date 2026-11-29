@@ -3,6 +3,9 @@
 File: `index.html` (single file, no libraries, no CDN). Backup of the old page: `../avree-invitation-backups/index-before-interactive.html`.
 Copy, dates, venue, links and the ninong/ninang list are unchanged. Edit details in the `CONFIG` block near the bottom of `index.html`.
 
+## Photo viewer (branch photo-viewer)
+Tap a baby photo to open it full screen: swipe or arrows between photos, pinch or double-tap to zoom, close with X, Esc, tap outside or the phone Back button. Placeholders (no file yet) still do nothing. Replaces the small dialog. Details: `PHOTO-VIEWER-NOTES.md`.
+
 ## Pink theme (branch pink-theme)
 Colours only: ube/mango palette replaced by a soft pastel set (dusty rose, blush, petal, cream, pale gold). Details and contrast ratios in `THEME-NOTES.md`. `images/og-image.png` regenerated in pink. No copy, feature, link or layout change.
 
